@@ -191,6 +191,19 @@ class Vehicle:
         self.scenario = "NORMAL"
         self.scenario_end = 0.0
 
+        # One-time automatic test scenarios, based on vehicle number.
+        # The AI still detects incidents from telemetry values, not car IDs.
+        scenario_plan = {
+            2: ("SUDDEN_STEERING", 8.0),
+            4: ("HARSH_BRAKING", 14.0),
+            7: ("COLLISION", 23.0),
+            8: ("SUDDEN_STEERING", 29.0),
+        }
+        planned = scenario_plan.get(number)
+        self.planned_incident = planned[0] if planned else None
+        self.planned_start = time.monotonic() + planned[1] if planned else None
+        self.planned_started = False
+
         self.last_incident = float("-inf")
 
         self.next_control_update = 0.0
@@ -242,6 +255,23 @@ class Vehicle:
         ):
 
             self.scenario = "NORMAL"
+
+        # Automatically generate the assigned test event once.
+        if (
+            self.planned_incident is not None
+            and not self.planned_started
+            and current_time >= self.planned_start
+        ):
+            self.scenario = self.planned_incident
+            self.scenario_started = current_time
+            self.scenario_end = current_time + (
+                1.5 if self.planned_incident == "COLLISION" else 1.0
+            )
+            self.planned_started = True
+            print(
+                f"[AUTO SCENARIO] {self.vehicle_id} - "
+                f"{self.planned_incident}"
+            )
 
         # Update normal driving controls
 
@@ -376,15 +406,16 @@ class HighwaySimulator:
         self.project_root = Path(__file__).resolve().parents[1]
         self.data_dir = self.project_root / "sample_data"
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.csv_file = self.data_dir / "vehicle_data_new.csv"
+        self.csv_file = self.data_dir / "vehicle_data_scenarios.csv"
 
-        if not self.csv_file.exists() or self.csv_file.stat().st_size == 0:
-            with self.csv_file.open("w", newline="", encoding="utf-8") as file:
-                writer = csv.writer(file)
-                writer.writerow([
-                    "Time", "Vehicle", "Speed",
-                    "Acceleration", "Steering", "Brake"
-                ])
+        # Start a fresh scenario-test CSV on every simulator launch.
+        # Older vehicle_data_new.csv data remains untouched.
+        with self.csv_file.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow([
+                "Time", "Vehicle", "Speed",
+                "Acceleration", "Steering", "Brake"
+            ])
 
         # Simulation timing
 
