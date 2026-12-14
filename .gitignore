@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# DriveTrace AI generated data
+sample_data/*.csv
+sample_data/*.log
+sample_data/*.sha256
+sample_data/*.tmp
+
+# Generated event files
+*.incomplete.csv
+*.part
