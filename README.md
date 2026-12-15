@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./drivetracebanner.png" width="100%" alt="DriveTrace AI Banner">
+  <img src="https://github.com/gayathri0618/DriveTrace-AI/raw/main/drivetracebanner.png" width="100%" alt="DriveTrace AI Banner">
 </div>
 # ⚡ DRIVETRACE AI
 
