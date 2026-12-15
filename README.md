@@ -1,4 +1,6 @@
-<img src="./drivetracebanner.png" width="100%" alt="DriveTrace AI Banner">
+<div align="center">
+  <img src="./DriveTrace%20AI_%20Beyond%20the%20Crash.png" width="100%" alt="DriveTrace AI Banner">
+</div>
 # ⚡ DRIVETRACE AI
 
 <div align="center">
