@@ -226,8 +226,12 @@ __marimo__/
 sample_data/*.log
 sample_data/*.sha256
 sample_data/*.tmp
-
 # Generated event files
 *.incomplete.csv
 *.part
 
+# Node dependencies
+node_modules/
+
+# Environment secrets
+.env
