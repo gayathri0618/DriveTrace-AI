@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="drivetrace-banner.png" width="100%" alt="DriveTrace AI Banner">
+  <img src="drivetracebanner.png" width="100%" alt="DriveTrace AI Banner">
 </div>
 # ⚡ DRIVETRACE AI
 
