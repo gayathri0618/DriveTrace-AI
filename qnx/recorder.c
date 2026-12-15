@@ -1,4 +1,7 @@
-/* DriveTrace AI - QNX Multi-Vehicle Event Recorder */
+
+/* DriveTrace AI - QNX Multi-Vehicle Event Recorder
+   QNX SDP 8.0 + SLOG2 Integration
+*/
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -9,9 +12,14 @@
 #include <time.h>
 #include <math.h>
 #include <errno.h>
+#include <stdarg.h>
+#include <stdint.h>
+
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <sys/stat.h>
+#include <sys/slog2.h>
+
 #include <openssl/evp.h>
 
 
@@ -20,14 +28,11 @@
    ========================================== */
 
 #define PORT 9000
-
 #define CARS 8
-
 #define CAPACITY 256
 
 #define PRE 10.0
 #define POST 10.0
-
 #define GAP 0.5
 
 #ifndef ROOT
@@ -35,16 +40,82 @@
 #endif
 
 #define RECORD_DIR ROOT "/recordings"
-
 #define EVENT_DIR ROOT "/events"
-
-/* Maximum size of each continuous log */
 
 #define MAX_LOG (2L * 1024 * 1024)
 
 #define HEADER \
     "timestamp_utc,vehicle_id,speed_kmh," \
     "acceleration_mps2,steering_deg,brake"
+
+
+/* ==========================================
+   QNX SLOG2 LOGGING
+   ========================================== */
+
+static slog2_buffer_t log_buffer;
+static int log_ready = 0;
+
+
+/* Register a QNX SLOG2 buffer */
+
+static int init_slog2(void)
+{
+    slog2_buffer_set_config_t config = {0};
+    slog2_buffer_t handles[1];
+
+    config.buffer_set_name = "DriveTraceAI";
+    config.num_buffers = 1;
+    config.verbosity_level = SLOG2_INFO;
+
+    config.buffer_config[0].buffer_name = "events";
+    config.buffer_config[0].num_pages = 4;
+
+    if (slog2_register(&config, handles, 0) == -1) {
+        perror("SLOG2 registration failed");
+        return 0;
+    }
+
+    log_buffer = handles[0];
+    log_ready = 1;
+
+    slog2c(
+        log_buffer,
+        0,
+        SLOG2_INFO,
+        "DriveTrace AI recorder initialized"
+    );
+
+    return 1;
+}
+
+
+/* Common formatted SLOG2 logging function */
+
+static void slog_event(
+    uint8_t severity,
+    const char *format,
+    ...
+)
+{
+    if (!log_ready) {
+        return;
+    }
+
+    va_list args;
+
+    va_start(args, format);
+
+    vslog2f(
+        log_buffer,
+        0,
+        severity,
+        format,
+        args
+    );
+
+    va_end(args);
+}
 
 
 /* ==========================================
@@ -84,8 +155,6 @@ typedef struct {
 
     FILE *event;
 
-    /* Individual rolling buffer */
-
     Reading history[CAPACITY];
 
     int head;
@@ -121,7 +190,6 @@ static Vehicle cars[CARS];
 static int make_dir(const char *path)
 {
     if (mkdir(path, 0755) == 0) {
-
         return 1;
     }
 
@@ -140,33 +208,19 @@ static int make_dir(const char *path)
 static int stamp(Reading *r)
 {
     struct timespec wall;
-
     struct timespec mono;
-
     struct tm utc;
 
     char base[24];
 
-    if (clock_gettime(
-            CLOCK_REALTIME,
-            &wall
-        ) ||
-        clock_gettime(
-            CLOCK_MONOTONIC,
-            &mono
-        )) {
-
+    if (clock_gettime(CLOCK_REALTIME, &wall) ||
+        clock_gettime(CLOCK_MONOTONIC, &mono)) {
         return 0;
     }
 
     if (!gmtime_r(&wall.tv_sec, &utc) ||
-        !strftime(
-            base,
-            sizeof base,
-            "%Y-%m-%dT%H:%M:%S",
-            &utc
-        )) {
-
+        !strftime(base, sizeof base,
+                  "%Y-%m-%dT%H:%M:%S", &utc)) {
         return 0;
     }
 
@@ -207,13 +261,10 @@ static int row(
             r->steering,
             r->brake
         ) < 0) {
-
         return 0;
     }
 
-    if (stage &&
-        fprintf(f, ",%s", stage) < 0) {
-
+    if (stage && fprintf(f, ",%s", stage) < 0) {
         return 0;
     }
 
@@ -228,30 +279,22 @@ static int row(
 
 static int open_log(Vehicle *v)
 {
-    v->log = fopen(
-        v->log_path,
-        "a+"
-    );
+    v->log = fopen(v->log_path, "a+");
 
     if (!v->log ||
         fseek(v->log, 0, SEEK_END)) {
-
         return 0;
     }
 
     long size = ftell(v->log);
 
     if (size < 0) {
-
         return 0;
     }
-
-    /* Add CSV header to an empty file */
 
     if (size == 0 &&
         (fprintf(v->log, HEADER "\n") < 0 ||
          fflush(v->log))) {
-
         return 0;
     }
 
@@ -269,22 +312,15 @@ static int continuous(
     long size = ftell(v->log);
 
     if (size < 0) {
-
         return 0;
     }
-
-    /* Limit continuous log storage */
 
     if (size >= MAX_LOG) {
 
         char old[300];
 
-        snprintf(
-            old,
-            sizeof old,
-            "%s.old",
-            v->log_path
-        );
+        snprintf(old, sizeof old,
+                 "%s.old", v->log_path);
 
         int ok = fclose(v->log) == 0;
 
@@ -293,13 +329,11 @@ static int continuous(
         if (!ok ||
             rename(v->log_path, old) ||
             !open_log(v)) {
-
             return 0;
         }
     }
 
     if (!row(v->log, v, r, NULL)) {
-
         return 0;
     }
 
@@ -323,24 +357,16 @@ static int oldest(const Vehicle *v)
 }
 
 
-/* Remove readings older than 10 seconds */
-
-static void prune(
-    Vehicle *v,
-    double now
-)
+static void prune(Vehicle *v, double now)
 {
     while (
         v->count &&
         now - v->history[oldest(v)].tick > PRE
     ) {
-
         v->count--;
     }
 }
 
-
-/* Store latest reading in rolling buffer */
 
 static void remember(
     Vehicle *v,
@@ -351,11 +377,9 @@ static void remember(
 
     v->history[v->head] = *r;
 
-    v->head =
-        (v->head + 1) % CAPACITY;
+    v->head = (v->head + 1) % CAPACITY;
 
     if (v->count < CAPACITY) {
-
         v->count++;
     }
 }
@@ -367,25 +391,16 @@ static void remember(
 
 static const char *detect(const Reading *r)
 {
-    /* Suspected collision */
-
     if (r->acceleration <= -10.0) {
-
         return "SUSPECTED_COLLISION";
     }
 
-    /* Harsh braking */
-
     if (!strcmp(r->brake, "ON") &&
         r->acceleration <= -6.0) {
-
         return "HARSH_BRAKING";
     }
 
-    /* Sudden steering */
-
     if (fabs(r->steering) >= 45.0) {
-
         return "SUDDEN_STEERING";
     }
 
@@ -402,18 +417,20 @@ static int checksum(const char *path)
     FILE *f = fopen(path, "rb");
 
     if (!f) {
-
+        slog_event(
+            SLOG2_ERROR,
+            "Cannot open event file for checksum: %s",
+            path
+        );
         return 0;
     }
 
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();
 
     unsigned char buf[4096];
-
     unsigned char hash[EVP_MAX_MD_SIZE];
 
     unsigned len = 0;
-
     size_t n;
 
     int ok =
@@ -424,87 +441,54 @@ static int checksum(const char *path)
             NULL
         ) == 1;
 
-    /* Read event file and calculate hash */
-
     while (
         ok &&
-        (n = fread(
-            buf,
-            1,
-            sizeof buf,
-            f
-        )) != 0
+        (n = fread(buf, 1, sizeof buf, f)) != 0
     ) {
-
-        ok = EVP_DigestUpdate(
-            ctx,
-            buf,
-            n
-        ) == 1;
+        ok = EVP_DigestUpdate(ctx, buf, n) == 1;
     }
 
     if (ferror(f)) {
-
         ok = 0;
     }
 
     if (ok) {
-
         ok =
-            EVP_DigestFinal_ex(
-                ctx,
-                hash,
-                &len
-            ) == 1 &&
+            EVP_DigestFinal_ex(ctx, hash, &len) == 1 &&
             len == 32;
     }
 
     EVP_MD_CTX_free(ctx);
-
     fclose(f);
 
     if (!ok) {
-
+        slog_event(
+            SLOG2_ERROR,
+            "SHA-256 calculation failed: %s",
+            path
+        );
         return 0;
     }
 
-    /* Prepare checksum filename */
-
     char out[320];
-
     char tmp[340];
 
-    snprintf(
-        out,
-        sizeof out,
-        "%s.sha256",
-        path
-    );
-
-    snprintf(
-        tmp,
-        sizeof tmp,
-        "%s.part",
-        out
-    );
+    snprintf(out, sizeof out, "%s.sha256", path);
+    snprintf(tmp, sizeof tmp, "%s.part", out);
 
     f = fopen(tmp, "w");
 
     if (!f) {
-
+        slog_event(
+            SLOG2_ERROR,
+            "Cannot create checksum file: %s",
+            tmp
+        );
         return 0;
     }
 
-    /* Write SHA-256 hash */
-
     for (unsigned i = 0; i < len; i++) {
-
-        if (fprintf(
-                f,
-                "%02x",
-                hash[i]
-            ) < 0) {
-
+        if (fprintf(f, "%02x", hash[i]) < 0) {
             ok = 0;
         }
     }
@@ -512,24 +496,30 @@ static int checksum(const char *path)
     if (fputc('\n', f) == EOF ||
         fflush(f) ||
         fsync(fileno(f))) {
-
         ok = 0;
     }
 
     if (fclose(f)) {
-
         ok = 0;
     }
 
     if (!ok || rename(tmp, out)) {
-
         remove(tmp);
+
+        slog_event(
+            SLOG2_ERROR,
+            "Could not save SHA-256 file: %s",
+            out
+        );
 
         return 0;
     }
 
-    printf(
-        "[SHA-256 GENERATED] %s\n",
+    printf("[SHA-256 GENERATED] %s\n", out);
+
+    slog_event(
+        SLOG2_INFO,
+        "SHA-256 generated successfully: %s",
         out
     );
 
@@ -541,35 +531,28 @@ static int checksum(const char *path)
    FEATURE 2: EVENT PRESERVATION
    ========================================== */
 
-/* Complete an event recording */
-
 static void finish(
     Vehicle *v,
     int complete
 )
 {
     if (!v->event) {
-
         return;
     }
 
     int ok = fflush(v->event) == 0;
 
     if (fsync(fileno(v->event))) {
-
         ok = 0;
     }
 
     if (fclose(v->event)) {
-
         ok = 0;
     }
 
     v->event = NULL;
 
     char final[300];
-
-    /* Require sufficient pre-event history */
 
     complete =
         complete &&
@@ -595,11 +578,14 @@ static void finish(
         v->event_path
     );
 
-    /* Finalize event file */
-
     if (rename(tmp, final)) {
-
         perror("Event rename");
+
+        slog_event(
+            SLOG2_ERROR,
+            "Event file rename failed: %s",
+            tmp
+        );
 
         return;
     }
@@ -613,18 +599,19 @@ static void finish(
         v->post_count
     );
 
-    /* Automatically generate SHA-256 */
+    slog_event(
+        complete ? SLOG2_INFO : SLOG2_WARNING,
+        "%s: %s | post readings: %d",
+        complete
+            ? "EVENT PRESERVED"
+            : "INCOMPLETE EVENT",
+        final,
+        v->post_count
+    );
 
     if (!checksum(final)) {
-
-        fprintf(
-            stderr,
-            "Checksum failed: %s\n",
-            final
-        );
+        fprintf(stderr, "Checksum failed: %s\n", final);
     }
-
-    fflush(stdout);
 }
 
 
@@ -637,12 +624,9 @@ static void start_event(
 )
 {
     char tmp[300];
-
     char id[16];
 
     strcpy(id, v->id);
-
-    /* Unique event filename */
 
     snprintf(
         v->event_path,
@@ -666,21 +650,21 @@ static void start_event(
     v->event = fopen(tmp, "w");
 
     if (!v->event) {
-
         perror("Create event");
+
+        slog_event(
+            SLOG2_ERROR,
+            "Cannot create event file for %s",
+            v->id
+        );
 
         return;
     }
 
     v->start = r->tick;
-
     v->post_count = 0;
 
-    /* Remove expired pre-event readings */
-
     prune(v, r->tick);
-
-    /* Check whether prehistory is sufficient */
 
     v->pre_ok =
         v->count > 0 &&
@@ -695,24 +679,25 @@ static void start_event(
         v->count
     );
 
-    /* Event CSV header */
+    slog_event(
+        SLOG2_WARNING,
+        "INCIDENT DETECTED: %s | %s | speed %.2f | acceleration %.2f | steering %.2f | brake %s",
+        v->id,
+        reason,
+        r->speed,
+        r->acceleration,
+        r->steering,
+        r->brake
+    );
 
-    if (fprintf(
-            v->event,
-            HEADER ",stage\n"
-        ) < 0) {
-
+    if (fprintf(v->event, HEADER ",stage\n") < 0) {
         finish(v, 0);
-
         return;
     }
 
-    /* Preserve previous 10 seconds */
-
     for (int i = 0; i < v->count; i++) {
 
-        int index =
-            (oldest(v) + i) % CAPACITY;
+        int index = (oldest(v) + i) % CAPACITY;
 
         if (!row(
                 v->event,
@@ -720,22 +705,12 @@ static void start_event(
                 &v->history[index],
                 "PRE_EVENT"
             )) {
-
             finish(v, 0);
-
             return;
         }
     }
 
-    /* Preserve triggering reading */
-
-    if (!row(
-            v->event,
-            v,
-            r,
-            "EVENT"
-        )) {
-
+    if (!row(v->event, v, r, "EVENT")) {
         finish(v, 0);
     }
 }
@@ -747,16 +722,11 @@ static void start_event(
 
 static void reset(Vehicle *v)
 {
-    /* Preserve interrupted event as incomplete */
-
     finish(v, 0);
 
     v->head = 0;
-
     v->count = 0;
-
     v->abnormal = 0;
-
     v->last = 0;
 }
 
@@ -770,10 +740,7 @@ static int process(const char *msg)
     Reading r = {0};
 
     char id[16];
-
     char extra;
-
-    /* Parse five sensor fields */
 
     int fields = sscanf(
         msg,
@@ -786,8 +753,6 @@ static int process(const char *msg)
         &extra
     );
 
-    /* Validate sensor values */
-
     if (fields != 5 ||
         !isfinite(r.speed) ||
         !isfinite(r.acceleration) ||
@@ -799,120 +764,82 @@ static int process(const char *msg)
         (strcmp(r.brake, "ON") &&
          strcmp(r.brake, "OFF"))) {
 
-        fprintf(
-            stderr,
-            "Rejected telemetry: %s\n",
-            msg
+        fprintf(stderr, "Rejected telemetry: %s\n", msg);
+
+        slog_event(
+            SLOG2_WARNING,
+            "Rejected invalid telemetry message"
         );
 
         return 1;
     }
 
-    /* Find matching vehicle */
-
     Vehicle *v = NULL;
 
     for (int i = 0; i < CARS; i++) {
-
         if (!strcmp(id, cars[i].id)) {
-
             v = &cars[i];
-
             break;
         }
     }
 
     if (!v) {
+        fprintf(stderr, "Unknown vehicle: %s\n", id);
 
-        fprintf(
-            stderr,
-            "Unknown vehicle: %s\n",
+        slog_event(
+            SLOG2_WARNING,
+            "Unknown vehicle received: %s",
             id
         );
 
         return 1;
     }
 
-    /* Generate QNX timestamp */
-
     if (!stamp(&r)) {
-
         perror("Timestamp");
-
         return 0;
     }
-
-    /* Feature 1: Continuous recording */
 
     if (!continuous(v, &r)) {
-
         perror("Continuous recording");
+
+        slog_event(
+            SLOG2_ERROR,
+            "Continuous recording failed for %s",
+            v->id
+        );
 
         return 0;
     }
 
-    /* Detect interruption in telemetry */
-
-    if (
-        v->last &&
-        r.tick - v->last > GAP
-    ) {
-
+    if (v->last && r.tick - v->last > GAP) {
         reset(v);
     }
 
     v->last = r.tick;
 
-    /* Detect incident using sensor values */
-
     const char *reason = detect(&r);
-
-    /* Feature 2: Event-based preservation */
 
     if (v->event) {
 
-        /* Preserve post-event readings */
-
-        if (!row(
-                v->event,
-                v,
-                &r,
-                "POST_EVENT"
-            )) {
-
+        if (!row(v->event, v, &r, "POST_EVENT")) {
             finish(v, 0);
-
         } else {
-
             v->post_count++;
 
-            /* Complete after 10 seconds */
-
             if (r.tick - v->start >= POST) {
-
                 finish(v, 1);
             }
         }
 
-    } else if (
-        reason &&
-        !v->abnormal
-    ) {
-
-        /* Start new incident */
+    } else if (reason && !v->abnormal) {
 
         start_event(v, &r, reason);
     }
 
-    /* Prevent repeated events */
-
     v->abnormal = reason != NULL;
 
-    /* Maintain rolling buffer */
-
     remember(v, &r);
-
-    /* Display recording status once per second */
 
     static double last_status;
 
@@ -920,9 +847,7 @@ static int process(const char *msg)
 
         last_status = r.tick;
 
-        printf(
-            "\n--- LIVE VEHICLE RECORDING ---\n"
-        );
+        printf("\n--- LIVE VEHICLE RECORDING ---\n");
 
         for (int i = 0; i < CARS; i++) {
 
@@ -955,6 +880,17 @@ int main(void)
 
     int result = EXIT_FAILURE;
 
+    /* Initialize QNX SLOG2 */
+
+    if (!init_slog2()) {
+        fprintf(
+            stderr,
+            "Continuing without SLOG2 logging\n"
+        );
+    } else {
+        puts("[SLOG2 READY] QNX system logging enabled");
+    }
+
     /* Create QNX storage directories */
 
     if (!make_dir(ROOT) ||
@@ -963,7 +899,12 @@ int main(void)
 
         perror("Storage directories");
 
-        return result;
+        slog_event(
+            SLOG2_ERROR,
+            "Failed to create recorder storage directories"
+        );
+
+        goto cleanup;
     }
 
     /* Initialize all eight vehicles */
@@ -979,8 +920,6 @@ int main(void)
             i + 1
         );
 
-        /* Separate continuous CSV for each car */
-
         snprintf(
             v->log_path,
             sizeof v->log_path,
@@ -990,29 +929,31 @@ int main(void)
         );
 
         if (!open_log(v)) {
-
             perror("Open recording");
+
+            slog_event(
+                SLOG2_ERROR,
+                "Cannot open continuous recording for %s",
+                v->id
+            );
 
             goto cleanup;
         }
 
-        printf(
-            "[RECORDING READY] %s\n",
-            v->log_path
-        );
+        printf("[RECORDING READY] %s\n", v->log_path);
     }
 
     /* Create TCP socket */
 
-    server = socket(
-        AF_INET,
-        SOCK_STREAM,
-        0
-    );
+    server = socket(AF_INET, SOCK_STREAM, 0);
 
     if (server < 0) {
-
         perror("Socket");
+
+        slog_event(
+            SLOG2_ERROR,
+            "TCP socket creation failed"
+        );
 
         goto cleanup;
     }
@@ -1022,13 +963,8 @@ int main(void)
     struct sockaddr_in addr = {0};
 
     addr.sin_family = AF_INET;
-
     addr.sin_port = htons(PORT);
-
-    addr.sin_addr.s_addr =
-        htonl(INADDR_ANY);
-
-    /* Configure TCP server */
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if (setsockopt(
             server,
@@ -1046,41 +982,35 @@ int main(void)
 
         perror("Server setup");
 
+        slog_event(
+            SLOG2_ERROR,
+            "TCP server setup failed on port %d",
+            PORT
+        );
+
         goto cleanup;
     }
 
-    /* Display application information */
-
-    puts(
-        "\n========================================"
-    );
-
-    puts(
-        "DriveTrace AI - QNX Multi-Vehicle Recorder"
-    );
-
-    puts(
-        "========================================"
-    );
+    puts("\n========================================");
+    puts("DriveTrace AI - QNX Multi-Vehicle Recorder");
+    puts("========================================");
 
     puts("TCP server port: 9000");
-
     puts("Supported vehicles: 8");
-
     puts("Continuous recording: ENABLED");
-
     puts("Smart event detection: ENABLED");
-
     puts("Event preservation: ENABLED");
-
     puts("Pre-event history: 10 seconds");
-
     puts("Post-event capture: 10 seconds");
-
     puts("Checksum: SHA-256");
+    puts("QNX SLOG2 logging: ENABLED");
+    puts("========================================");
 
-    puts(
-        "========================================"
+    slog_event(
+        SLOG2_INFO,
+        "DriveTrace AI recorder started | TCP port %d | vehicles %d",
+        PORT,
+        CARS
     );
 
     int running = 1;
@@ -1089,34 +1019,35 @@ int main(void)
 
     while (running) {
 
-        puts(
-            "\nWaiting for vehicle simulator..."
-        );
-
+        puts("\nWaiting for vehicle simulator...");
         fflush(stdout);
 
-        int client = accept(
-            server,
-            NULL,
-            NULL
-        );
+        int client = accept(server, NULL, NULL);
 
         if (client < 0) {
 
             if (errno == EINTR) {
-
                 continue;
             }
 
             perror("Accept");
+
+            slog_event(
+                SLOG2_ERROR,
+                "TCP accept failed"
+            );
 
             break;
         }
 
         puts("Highway simulator connected!");
 
-        char buf[1024];
+        slog_event(
+            SLOG2_INFO,
+            "Highway simulator connected"
+        );
 
+        char buf[1024];
         char line[256];
 
         size_t used = 0;
@@ -1135,15 +1066,18 @@ int main(void)
             );
 
             if (n < 0 && errno == EINTR) {
-
                 continue;
             }
 
             if (n <= 0) {
 
                 if (n < 0) {
-
                     perror("Receive failed");
+
+                    slog_event(
+                        SLOG2_WARNING,
+                        "TCP receive failed"
+                    );
                 }
 
                 break;
@@ -1160,14 +1094,11 @@ int main(void)
                 if (buf[i] == '\n') {
 
                     if (!discard) {
-
                         line[used] = '\0';
-
                         running = process(line);
                     }
 
                     used = 0;
-
                     discard = 0;
 
                 } else if (!discard) {
@@ -1177,8 +1108,12 @@ int main(void)
 
                         discard = 1;
 
-                    } else {
+                        slog_event(
+                            SLOG2_WARNING,
+                            "Oversized telemetry message discarded"
+                        );
 
+                    } else {
                         line[used++] = buf[i];
                     }
                 }
@@ -1190,11 +1125,15 @@ int main(void)
         /* Reset vehicle buffers after disconnect */
 
         for (int i = 0; i < CARS; i++) {
-
             reset(&cars[i]);
         }
 
         puts("Simulator disconnected.");
+
+        slog_event(
+            SLOG2_INFO,
+            "Highway simulator disconnected; vehicle sessions reset"
+        );
     }
 
 
@@ -1205,7 +1144,6 @@ int main(void)
 cleanup:
 
     if (server >= 0) {
-
         close(server);
     }
 
@@ -1214,9 +1152,19 @@ cleanup:
         finish(&cars[i], 0);
 
         if (cars[i].log) {
-
             fclose(cars[i].log);
+            cars[i].log = NULL;
         }
+    }
+
+    slog_event(
+        SLOG2_INFO,
+        "DriveTrace AI recorder shutting down"
+    );
+
+    if (log_ready) {
+        slog2_reset();
+        log_ready = 0;
     }
 
     return result;
