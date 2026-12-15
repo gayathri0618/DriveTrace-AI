@@ -1,10 +1,7 @@
 <div align="center">
   <img src="./DriveTrace%20AI_%20Beyond%20the%20Crash.png" width="100%" alt="DriveTrace AI Banner">
 </div>
-<<<<<<< HEAD
-=======
 
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 # ⚡ DRIVETRACE AI
 
 <div align="center">
@@ -42,14 +39,6 @@ Our goal is simple:
 |---|---|
 | 🚘 Multi-Vehicle Simulation | Simulates telemetry from 8 vehicles |
 | 📡 Live Telemetry | Transfers vehicle data through TCP |
-<<<<<<< HEAD
-| ⚙️ QNX Event Recorder | C-based vehicle telemetry recording |
-| 📝 SLOG2 Logging | Records QNX runtime events and recorder diagnostics |
-| 🧠 AI Analysis | Detects abnormal vehicle events |
-| 💥 Incident Detection | Collision, harsh braking and sudden steering |
-| ⏱️ Event Preservation | Preserves 10 seconds of pre-event and post-event telemetry |
-| 🔐 SHA-256 | Generates event-file integrity checksums |
-=======
 | ⚙️ QNX Event Recorder | C-based vehicle telemetry recording and threshold-based incident detection |
 | 📝 SLOG2 Logging | Records QNX runtime events and recorder diagnostics |
 | 🧠 AI Analysis | Generates incident insights and explanations |
@@ -57,7 +46,6 @@ Our goal is simple:
 | ⏱️ Event Preservation | Preserves approximately 10 seconds of pre-event and post-event telemetry |
 | 🔐 SHA-256 | Generates and verifies event-file integrity checksums |
 | 🔄 Automatic Event Synchronization | Transfers completed incident files using SSH and SCP |
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 | 📊 Dashboard | Visualizes vehicle data and incident history |
 
 ---
@@ -67,23 +55,7 @@ Our goal is simple:
 ```text
        VEHICLE SIMULATION
                |
-<<<<<<< HEAD
                v
-       PYTHON TELEMETRY
-               |
-          TCP / IP
-               |
-               v
-        QNX C RECORDER
-               |
-        SLOG2 EVENT LOGGING
-               |
-       EVENT PRESERVATION
-               |
-       SHA-256 INTEGRITY CHECK
-               |
-               v
-=======
        PYTHON TELEMETRY
                |
          TCP / IP : 9000
@@ -100,8 +72,8 @@ Our goal is simple:
                |
                v
        LOCAL INCIDENT FILES
-
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
+               |
+               v
          AI ANALYSIS
                |
             GROQ AI
@@ -113,30 +85,19 @@ Our goal is simple:
        DRIVETRACE DASHBOARD
 ```
 
-<<<<<<< HEAD
-=======
 The recorder and synchronization service preserve verified QNX incident files. The AI and dashboard components provide analysis and visualization. Confirm the exact AI input files and database configuration in the current implementation before deploying the complete pipeline.
 
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 ---
 
 ## 🚨 INCIDENT DETECTION
 
 DriveTrace AI analyses vehicle telemetry to identify:
 
-<<<<<<< HEAD
-- **POSSIBLE COLLISION** – Unusually high negative acceleration.
-- **HARSH BRAKING** – Sudden deceleration with brake activation.
-- **SUDDEN STEERING** – Unusually large steering angle.
-
-Normal telemetry is also analysed to identify when no incident is detected.
-=======
 - **POSSIBLE COLLISION** – Acceleration ≤ −10 m/s².
 - **HARSH BRAKING** – Acceleration ≤ −6 m/s² with brake activation.
 - **SUDDEN STEERING** – Absolute steering angle ≥ 45°.
 
 Normal telemetry is also analysed to identify when no incident is detected. These are simulated, threshold-based events, not confirmed real-world crashes.
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 
 ---
 
@@ -144,19 +105,12 @@ Normal telemetry is also analysed to identify when no incident is detected. Thes
 
 | Technology | Purpose |
 |---|---|
-<<<<<<< HEAD
-| Python | Vehicle simulation and AI analysis |
-=======
 | Python | Vehicle simulation, event synchronization and AI analysis |
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 | C | Vehicle event recorder |
 | QNX Neutrino RTOS | Embedded real-time operating system |
 | SLOG2 | QNX system logging and runtime event diagnostics |
 | TCP/IP | Telemetry communication |
-<<<<<<< HEAD
-=======
 | SSH / SCP | Automatic incident file transfer |
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 | Groq API | AI-generated incident explanations |
 | Supabase | Data storage |
 | React + Vite | Dashboard interface |
@@ -175,10 +129,7 @@ DriveTrace-AI/
 ├── python/
 │   ├── highway_simulator.py
 │   ├── vehicle_simulator.py
-<<<<<<< HEAD
-=======
 │   ├── event_sync.py
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 │   └── ai_analysis.py
 │
 ├── qnx/
@@ -198,87 +149,6 @@ DriveTrace-AI/
 
 ## 🚀 GETTING STARTED
 
-<<<<<<< HEAD
-### Prerequisites
-
-- Python 3.12
-- Git
-- Node.js and npm
-- QNX SDP 8.0 environment
-- Oracle VirtualBox (for QNX virtual machine)
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/gayathri0618/DriveTrace-AI.git
-cd DriveTrace-AI
-```
-
-### 2. Python environment setup
-
-```powershell
-cd python
-python -m venv venv
-venv\Scripts\activate
-```
-
-Install the required Python dependencies for the project.
-
-### 3. Configure environment variables
-
-Configure the required credentials securely using environment variables.
-
-- `GROQ_API_KEY` – Groq API key for AI-generated explanations.
-- `VITE_SUPABASE_URL` – Supabase project URL.
-- `VITE_SUPABASE_ANON_KEY` – Supabase public anon key.
-
-Do not upload secret API keys or credentials to GitHub.
-
-### 4. Start the QNX recorder
-
-Build and run `recorder.c` inside the configured QNX SDP 8.0 environment.
-
-The recorder uses TCP communication to receive vehicle telemetry and SLOG2 for QNX runtime logging.
-
-Ensure that the QNX machine is reachable from the Python simulator and that the configured TCP port is accessible.
-
-### 5. Run the vehicle simulator
-
-Open a new terminal in the repository:
-
-```powershell
-cd DriveTrace-AI\python
-venv\Scripts\activate
-python highway_simulator.py
-```
-
-### 6. Run AI analysis
-
-Open another terminal:
-
-```powershell
-cd DriveTrace-AI\python
-venv\Scripts\activate
-python ai_analysis.py
-```
-
-### 7. Run the dashboard
-
-Open another terminal:
-
-```powershell
-cd DriveTrace-AI\dashboard
-npm install
-npm run dev
-```
-
-Open the dashboard in your browser:
-
-```text
-http://localhost:5173
-```
-
-=======
 The following instructions use Windows PowerShell, CMD and a QNX x86_64 virtual machine. Clone the repository to your Desktop or adjust the paths to match your chosen location.
 
 | Terminal | Prompt | Purpose |
@@ -979,7 +849,6 @@ Once the installation, compilation, deployment and configuration are completed, 
 
 No need to reinstall dependencies or recompile the recorder every time. Recompile and redeploy only when the C source code changes.
 
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 ---
 
 ## 🎯 PROJECT VISION
@@ -997,24 +866,6 @@ DriveTrace AI aims to move beyond traditional vehicle event recording by combini
 
 ---
 
-<div align="center">
-
-### ⚡ DRIVETRACE AI
-
-**ENGINEERED FOR EVERY EVENT.**
-
-<<<<<<< HEAD
-*Automotive & Mobility | QNX Global Hackathon*
-
-=======
-**Developed by Nisha T & Gayathri M**
-
-*Automotive & Mobility | QNX Global Hackathon*
-
-[GitHub Repository](https://github.com/gayathri0618/DriveTrace-AI)
-
->>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
-</div>
 ---
 
 ## 👥 CONTRIBUTORS
@@ -1030,3 +881,17 @@ DriveTrace AI aims to move beyond traditional vehicle event recording by combini
 - [Devpost Submission](https://devpost.com/software/v2xguard)
 
 ---
+
+<div align="center">
+
+### ⚡ DRIVETRACE AI
+
+**ENGINEERED FOR EVERY EVENT.**
+
+**Developed by Nisha T & Gayathri M**
+
+*Automotive & Mobility | QNX Global Hackathon*
+
+[GitHub Repository](https://github.com/gayathri0618/DriveTrace-AI)
+
+</div>
