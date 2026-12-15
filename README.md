@@ -1015,3 +1015,18 @@ DriveTrace AI aims to move beyond traditional vehicle event recording by combini
 
 >>>>>>> fc38240 (Update README with complete installation, execution and testing guide)
 </div>
+---
+
+## 👥 CONTRIBUTORS
+
+| Developer | Contribution |
+|---|---|
+| [Nisha T](https://github.com/Nisha-Thirumalai-Nambi) | QNX Recorder, Embedded Systems, TCP/IP, Event Preservation, SHA-256, SLOG2 and System Integration |
+| [Gayathri M](https://github.com/gayathri0618) | Vehicle Simulation, AI Analysis, Supabase and React Dashboard |
+
+## 🎬 PROJECT DEMONSTRATION
+
+- [Demo Video](https://youtu.be/3OVQIucGy3I)
+- [Devpost Submission](https://devpost.com/software/v2xguard)
+
+---
